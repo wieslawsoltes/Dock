@@ -38,9 +38,17 @@ IDockable? RestoreDockable(string id);
 7. **Update DockingState**: Recomputes `IDockable.DockingState` for the restored dockable and descendants (for example clears `Hidden` and restores `Docked`/`Pinned`/`Document` with optional `Floating`)
 8. **Fire Added Event**: Triggers the `DockableAdded` event
 
+### Floating Windows
+
+When `HideDockable` hides the last visible dockable of a floating window, the host window is closed. The `IDockWindow` model stays in `IRootDock.Windows` with its layout, hidden dockables and saved bounds, and `RestoreDockable` presents it again. The usual window events are raised, so canceling `WindowClosing` keeps the empty window open. The host also stays open while the window has pinned dockables or an empty dock with `IsCollapsable` set to `false`.
+
+`ShowWindows` skips a floating window whose content is all hidden, so a layout saved in this state does not open an empty window when it is loaded.
+
+A derived factory that manages host visibility itself can override `ShouldCloseHostWhenHidden` and return `false`.
+
 ### String Overload Behavior
 
-The string overload (`RestoreDockable(string id)`) searches all root docks returned by the factory (`Find(d => d is IRootDock)`) and looks for a hidden dockable with the specified ID. If found, it calls the main `RestoreDockable(IDockable)` method.
+The string overload (`RestoreDockable(string id)`) searches all root docks returned by the factory (`Find(d => d is IRootDock)`) and the layouts of their floating windows for a hidden dockable with the specified ID. If found, it calls the main `RestoreDockable(IDockable)` method.
 
 ## Splitter Management
 

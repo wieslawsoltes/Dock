@@ -38,6 +38,9 @@ internal sealed class LayoutFactory(Func<IDockWindow, bool> closeWindow, ILayout
 
     public bool PreserveLayoutOnHostClose(IDockWindow window) => window.Host is LayoutFloatingWindowControl;
 
+    // LayoutFloatingWindowPresenter hides and restores the hosts of hidden tools.
+    protected override bool ShouldCloseHostWhenHidden(IDockWindow window) => false;
+
     bool IDockDragPreviewPolicy.ShowDockablePreviewOnDrag(IDockable dockable) =>
         getLayoutElement(dockable).Root?.Manager?.ShowDockablePreviewOnDrag ?? true;
 

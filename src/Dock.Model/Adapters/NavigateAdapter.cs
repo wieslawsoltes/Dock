@@ -252,6 +252,12 @@ public class NavigateAdapter : INavigateAdapter
         {
             foreach (var window in rootDock.Windows)
             {
+                // RestoreDockable presents the window once it has content to display.
+                if (window.Layout is { } layout && FactoryBase.HasOnlyHiddenContent(layout))
+                {
+                    continue;
+                }
+
                 window.Present(window.IsModal);
             }
         }

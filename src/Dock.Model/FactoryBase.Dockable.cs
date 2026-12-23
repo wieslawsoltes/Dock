@@ -1647,6 +1647,7 @@ public abstract partial class FactoryBase
         rootDock.HiddenDockables.Add(dockable);
         UpdateDockingWindowStateRecursive(dockable);
         OnDockableHidden(dockable);
+        CloseHiddenWindowHost(rootDock);
     }
 
     /// <inheritdoc/>
@@ -1678,11 +1679,19 @@ public abstract partial class FactoryBase
 
         if (dockable.OriginalOwner is IDock owner)
         {
+            var ownerRoot = FindRoot(owner, _ => true);
+            var wasEmpty = ownerRoot?.IsEmpty == true;
+
             AddVisibleDockable(owner, dockable);
             OnDockableAdded(dockable);
             dockable.Owner = owner;
             dockable.OriginalOwner = null;
             UpdateDockingWindowStateRecursive(dockable);
+
+            if (wasEmpty)
+            {
+                PresentRestoredWindow(ownerRoot!);
+            }
         }
         else
         {
@@ -1696,12 +1705,11 @@ public abstract partial class FactoryBase
     {
         foreach (var rootDock in Find(d => d is IRootDock).OfType<IRootDock>())
         {
-            if (rootDock.HiddenDockables is null)
-            {
-                continue;
-            }
-
-            var dockable = rootDock.HiddenDockables.FirstOrDefault(x => x.Id == id);
+            // Find does not visit floating windows whose host was closed by HideDockable.
+            var dockable = FindHiddenDockable(rootDock, id)
+                           ?? rootDock.Windows?
+                               .Select(window => window.Layout is { } layout ? FindHiddenDockable(layout, id) : null)
+                               .FirstOrDefault(x => x is not null);
             if (dockable is not null)
             {
                 RestoreDockable(dockable);
@@ -1710,6 +1718,11 @@ public abstract partial class FactoryBase
         }
 
         return null;
+    }
+
+    private static IDockable? FindHiddenDockable(IRootDock rootDock, string id)
+    {
+        return rootDock.HiddenDockables?.FirstOrDefault(x => x.Id == id);
     }
 
     /// <summary>

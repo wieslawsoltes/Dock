@@ -12,6 +12,8 @@ namespace Dock.Model;
 /// </summary>
 public abstract partial class FactoryBase
 {
+    private readonly HashSet<IDockWindow> _hidingWindows = new();
+
     /// <summary>
     /// Resolves the root dock that should own floating window registrations.
     /// </summary>
@@ -100,6 +102,12 @@ public abstract partial class FactoryBase
     /// <inheritdoc/>
     public virtual void CloseWindow(IDockWindow window)
     {
+        // Only the host is closing. The empty layout is needed to restore its hidden content.
+        if (_hidingWindows.Contains(window))
+        {
+            return;
+        }
+
         if (window.Layout is IDock layout)
         {
             void CloseDock(IDock dock)
@@ -121,6 +129,60 @@ public abstract partial class FactoryBase
             }
 
             CloseDock(layout);
+        }
+    }
+
+    /// <summary>
+    /// Determines whether the host of a floating window is closed while all of its content is hidden.
+    /// </summary>
+    /// <param name="window">The floating window whose content is hidden or being restored.</param>
+    /// <returns>
+    /// True to close the host when the last dockable is hidden and present it again on restore;
+    /// false when the derived factory manages the visibility of the host itself.
+    /// </returns>
+    protected virtual bool ShouldCloseHostWhenHidden(IDockWindow window) => true;
+
+    /// <summary>
+    /// Determines whether a layout has hidden dockables and nothing left to display.
+    /// </summary>
+    internal static bool HasOnlyHiddenContent(IRootDock rootDock)
+    {
+        return rootDock.IsEmpty
+               && rootDock.HiddenDockables is { Count: > 0 }
+               && rootDock.LeftPinnedDockables is not { Count: > 0 }
+               && rootDock.RightPinnedDockables is not { Count: > 0 }
+               && rootDock.TopPinnedDockables is not { Count: > 0 }
+               && rootDock.BottomPinnedDockables is not { Count: > 0 };
+    }
+
+    private void CloseHiddenWindowHost(IRootDock rootDock)
+    {
+        if (rootDock.Window is not { Owner: IRootDock, Host: { } host } window
+            || host is IHostWindowCloseState { IsClosed: true }
+            || !HasOnlyHiddenContent(rootDock)
+            || !ShouldCloseHostWhenHidden(window)
+            || !_hidingWindows.Add(window))
+        {
+            return;
+        }
+
+        try
+        {
+            window.Exit();
+        }
+        finally
+        {
+            _hidingWindows.Remove(window);
+        }
+    }
+
+    private void PresentRestoredWindow(IRootDock rootDock)
+    {
+        if (rootDock is { IsEmpty: false, Window: { Owner: IRootDock } window }
+            && window.Host is not { IsTracked: true }
+            && ShouldCloseHostWhenHidden(window))
+        {
+            window.Present(window.IsModal);
         }
     }
 }
